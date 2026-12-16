@@ -105,6 +105,8 @@ Launch the web app locally:
 streamlit run app.py
 ```
 
+*(Note: In the Streamlit web app, AI rewrites use a per-session key entered by each user in the sidebar and never read or expose `GEMINI_API_KEY` from server environment variables or secrets.)*
+
 Features included in the web app:
 - **Load Resume:** Upload PDF/DOCX or select from preloaded curated candidate profiles.
 - **Single Job Analysis:** Paste job text or provide a public URL to view the match score, ATS breakdown, matched/missing skills, and AI rewrites.
