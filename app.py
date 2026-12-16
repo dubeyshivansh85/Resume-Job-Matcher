@@ -541,6 +541,22 @@ def get_ext(k): return SkillExtractor(k)
 @st.cache_resource
 def get_emb(m): return SentenceTransformer(m)
 
+def _to_markdown_table(rows: List[Dict[str, Any]]) -> str:
+    cols = list(rows[0].keys())
+    header = "| " + " | ".join(cols) + " |\n| " + " | ".join("---" for _ in cols) + " |\n"
+    body = "\n".join("| " + " | ".join(str(r.get(c, "")).replace("|", "\\|") for c in cols) + " |" for r in rows)
+    return header + body
+
+def _render_table(rows: List[Dict[str, Any]]):
+    if not rows:
+        st.info("No data to display.")
+        return
+    try:
+        import pyarrow  # noqa: F401
+        st.dataframe(pd.DataFrame(rows), use_container_width=True)
+    except Exception:
+        st.markdown(_to_markdown_table(rows))
+
 def _init_state():
     defaults = {
         "resume_raw": "", "resume_clean": "", "resume_skills": set(), "resume_emb": None,
@@ -656,7 +672,7 @@ def render_result(r: Dict[str, Any], ext: SkillExtractor, gemini_key: str, ind_k
             is_matched = s in r["matched_skills"]
             cat = ext.skill_categories.get(s, "technical").capitalize()
             matrix_data.append({"Skill": s, "Category": cat, "In Resume": "✅ Present" if is_matched else "❌ Missing", "ATS Status": "Matched" if is_matched else "Critical Gap"})
-        st.dataframe(pd.DataFrame(matrix_data), use_container_width=True)
+        _render_table(matrix_data)
 
     sugg_md = "\n".join(f"- **{s['skill']}** ({s['priority']}): {s['suggestion']}" for s in suggs) if suggs else "None"
     report_md = f"""# Resume Match & ATS Audit Report
@@ -853,12 +869,12 @@ def main():
                 ]
         if st.session_state.get("comp_results"):
             res_list = st.session_state.comp_results
-            st.dataframe(pd.DataFrame([{
+            _render_table([{
                 "Job": r["label"], "Overall Match": f"{int(r['final_score']*100)}%",
                 "Keywords": f"{int(r['jaccard']*100)}%", "Semantic": f"{int(r['semantic']*100)}%",
                 "ATS": f"{r['ats']['score']}/100", "Matched Skills": len(r["matched_skills"]),
                 "Missing Skills": len(r["missing_skills"])
-            } for r in sorted(res_list, key=lambda x: x["final_score"], reverse=True)]), use_container_width=True)
+            } for r in sorted(res_list, key=lambda x: x["final_score"], reverse=True)])
             st.plotly_chart(plot_bar(res_list), use_container_width=True)
 
     with tab3:
@@ -932,6 +948,7 @@ def run_self_checks():
     assert _clean_fetched_text("Title: Role\nURL Source: https://x.com\n\nApply [here](https://x.com) ![img](a.png)") == "Apply here"
     assert fetch_url("")[1] and fetch_url("https://www.linkedin.com/jobs/view/1")[1]
     assert fetch_url("http://127.0.0.1:8000/secret")[1]
+    assert "| Skill | Status |" in _to_markdown_table([{"Skill": "python", "Status": "OK"}])
 
     os.environ["GEMINI_API_KEY"] = "SHOULD_NEVER_BE_USED_BY_APP"
     suggs, err = generate_suggestions([("docker", "High", 8)], "Need docker", "Have python", ds_ext, api_key="")
